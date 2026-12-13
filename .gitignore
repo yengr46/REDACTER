@@ -1,0 +1,4 @@
+target/
+*_REDACTED.pdf
+/redacter.exe
+_claude_tmp/

@@ -1,0 +1,35 @@
+[package]
+name = "redacter"
+version = "0.1.7"
+edition = "2024"
+
+[dependencies]
+eframe = "0.37"
+mupdf = { version = "0.8", default-features = false, features = ["base14-fonts"] }
+rfd = "0.17"
+
+# Windows built-in text recognition (OCR) for scanned pages.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Globalization"] }
+
+# Final builds: smaller exe, but the last build step is slow.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Test builds (.\build.ps1 -Quick): much faster to build, bigger exe, just as fast to run.
+[profile.quick]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+incremental = true
+
+# The mupdf crate 0.8.0 fails to compile on Windows/MSVC (max_align_t not found).
+# vendor/mupdf is an unchanged copy except one line in src/device/native.rs.
+# Remove this once a fixed mupdf release is out.
+[patch.crates-io]
+mupdf = { path = "vendor/mupdf" }
