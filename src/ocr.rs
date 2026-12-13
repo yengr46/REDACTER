@@ -139,7 +139,9 @@ mod mac {
 
         let request = VNRecognizeTextRequest::new();
         request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
-        request.setUsesLanguageCorrection(true);
+        // No spelling correction: it can "fix" unusual surnames, ID numbers and codes, which are
+        // exactly what has to be found (it missed one "Quillfeather" in the first Mac test).
+        request.setUsesLanguageCorrection(false);
         let as_request: &VNRequest = &request;
         let requests = NSArray::from_slice(&[as_request]);
         handler

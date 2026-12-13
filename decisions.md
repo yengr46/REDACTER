@@ -152,7 +152,7 @@
 - Public repo yengr46/REDACTER created (by Claude in Blinky's browser) and the v0.1.7 source imported
   unchanged as the first commit; S:\_ClaudeProjects\REDACTER stays the working copy.
 - Mac OCR: Apple Vision text recognition (VNRecognizeTextRequest, accurate level, language
-  correction on) in src/ocr.rs, used when target_os = "macos". Lines come from Vision's text
+  correction OFF, see below) in src/ocr.rs, used when target_os = "macos". Lines come from Vision's text
   observations; each word's box comes from boundingBoxForRange (objc2-vision 0.3 has no binding
   for it, so it is sent with msg_send!). If a word has no box, the line's box is shared out by
   character count. Boxes are flipped from Vision's bottom-left 0..1 space to top-left pixels, as
@@ -171,4 +171,8 @@
   built on GitHub; build.ps1 on Blinky's PC as before.
 - New app icon macos/icon_1024.png (page with grey redaction bars), used for the Mac app only.
 - Version 0.1.8. Windows behaviour unchanged.
+- First Mac build (GitHub run 49071771865): built fine; normal PDF 16 masks, check passed. Scanned
+  PDF: Vision OCR worked but masked 15 of 16 — one "Quillfeather" was missed and the after-save
+  check found it (exit code 3, so the check did its job). Cause taken to be Vision's language
+  correction changing the surname; turned off (Windows OCR doesn't correct either). Re-run.
 
