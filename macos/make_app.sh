@@ -1,12 +1,15 @@
 #!/bin/bash
-# Wraps the built program as REDACTER.app in REDACTER-<version>.dmg (Apple Silicon).
-# Run from the project folder after: cargo build --release --target aarch64-apple-darwin
+# Wraps the built program as REDACTER.app in REDACTER-<version>.dmg (Apple Silicon + Intel).
+# Run from the project folder with the two built programs at bin/arm64/redacter and
+# bin/x86_64/redacter (the GitHub workflow puts them there).
 set -euo pipefail
 NAME="REDACTER"; EXE="redacter"
 VERSION=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
 OUT="dist"; APP="$OUT/$NAME.app"
 rm -rf "$OUT"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "target/aarch64-apple-darwin/release/$EXE" "$APP/Contents/MacOS/$EXE"
+lipo -create -output "$APP/Contents/MacOS/$EXE" "bin/arm64/$EXE" "bin/x86_64/$EXE"
+chmod +x "$APP/Contents/MacOS/$EXE"
+lipo -info "$APP/Contents/MacOS/$EXE"
 sed -e "s/VERSION/$VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
 ICONSET="$OUT/AppIcon.iconset"; mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do

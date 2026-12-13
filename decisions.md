@@ -175,4 +175,13 @@
   PDF: Vision OCR worked but masked 15 of 16 — one "Quillfeather" was missed and the after-save
   check found it (exit code 3, so the check did its job). Cause taken to be Vision's language
   correction changing the surname; turned off (Windows OCR doesn't correct either). Re-run.
+- Second Mac build (run 49072183910) with language correction off: scanned PDF 16 of 16 masked,
+  check passed; REDACTER-0.1.8.dmg (Apple Silicon) made. Mac OCR confirmed working on GitHub's Mac.
+- Blinky asked for Intel too (supersedes "Apple Silicon only" above). The workflow now builds and
+  tests natively on two machines, macos-latest (Apple Silicon) and macos-15-intel (Intel; GitHub's
+  last Intel image, retired late 2027, after which an Intel build would have to be cross-compiled),
+  then a package job joins the two programs with lipo into one universal REDACTER.app /
+  REDACTER-<version>.dmg. make_app.sh now takes the programs from bin/arm64 and bin/x86_64.
+- README: first-open instructions changed to System Settings > Privacy & Security > Open Anyway
+  (current macOS no longer offers right-click > Open for unsigned apps).
 

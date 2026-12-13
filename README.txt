@@ -29,8 +29,9 @@ SCANNED PDFs:
 MAC VERSION:
   Built on GitHub, not on this PC. Go to github.com/yengr46/REDACTER > Actions >
   "Build Mac version" > Run workflow. When it finishes (green tick), open the run and download
-  REDACTER-mac under Artifacts: it is a .zip holding REDACTER-<version>.dmg.
-  On the Mac: open the .dmg, drag REDACTER to Applications. The first time, right-click
-  REDACTER > Open (it isn't signed by Apple). Apple Silicon Macs (2020 onwards) only.
+  REDACTER-mac under Artifacts (sign in to GitHub first): a .zip holding REDACTER-<version>.dmg.
+  On the Mac: open the .dmg, drag REDACTER to Applications. It isn't signed by Apple, so the first
+  time: double-click it, click Done, then System Settings > Privacy & Security > Open Anyway.
+  (Older macOS: right-click REDACTER > Open.) Works on Apple Silicon and Intel Macs.
   Scanned pages are read with the Mac's built-in text recognition. Shortcuts use Cmd (Cmd+O, Cmd+S).
-
+  GitHub keeps the download for 90 days; after that, run the workflow again.

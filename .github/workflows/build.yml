@@ -1,4 +1,5 @@
-# Builds REDACTER for the Mac (Apple Silicon) as REDACTER-<version>.dmg.
+# Builds REDACTER for the Mac as one REDACTER-<version>.dmg that runs on both
+# Apple Silicon and Intel Macs.
 # Runs only when started by hand: Actions tab > Build Mac version > Run workflow.
 # The .dmg is under the finished run's "Artifacts".
 # The Windows version is built on Blinky's PC with build.ps1, not here.
@@ -8,39 +9,74 @@ on:
   workflow_dispatch:
 
 jobs:
-  mac:
-    runs-on: macos-latest
+  build:
+    # Each kind of Mac is built and tested on its own kind of machine (MuPDF is C code,
+    # which is simplest to build natively). GitHub's Intel machine is retired in late 2027.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            arch: arm64
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --target aarch64-apple-darwin
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo build --release --target ${{ matrix.target }}
       - name: Check redaction and text recognition (OCR) on the test PDFs
         run: |
           set -euo pipefail
-          EXE=target/aarch64-apple-darwin/release/redacter
-          echo "== Normal PDF =="
+          EXE=target/${{ matrix.target }}/release/redacter
+          echo "== Normal PDF (${{ matrix.arch }}) =="
           $EXE --cli testdata/sample_pathology_FICTIONAL.pdf out_text.pdf --terms testdata/sample_terms.txt | tee text.log
-          echo "== Scanned PDF (needs macOS text recognition) =="
+          echo "== Scanned PDF, needs macOS text recognition (${{ matrix.arch }}) =="
           $EXE --cli testdata/sample_pathology_SCANNED_FICTIONAL.pdf out_scan.pdf --terms testdata/sample_terms.txt | tee scan.log
           grep -q "Check passed" text.log
           grep -q "Check passed" scan.log
           if grep -q "Masked 0 box" scan.log; then echo "OCR found nothing on the scanned PDF"; exit 1; fi
           if grep -q "could not be re-read" scan.log; then echo "OCR could not re-read the saved scanned PDF"; exit 1; fi
-      - name: Make REDACTER.app in a .dmg
-        run: macos/make_app.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: REDACTER-mac
-          path: REDACTER-*.dmg
+          name: bin-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release/redacter
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-output
+          name: test-output-${{ matrix.arch }}
           path: |
             out_text.pdf
             out_scan.pdf
             text.log
             scan.log
           if-no-files-found: ignore
+
+  package:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-arm64
+          path: bin/arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-x86_64
+          path: bin/x86_64
+      - name: Make REDACTER.app (Apple Silicon + Intel) in a .dmg
+        run: macos/make_app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REDACTER-mac
+          path: REDACTER-*.dmg

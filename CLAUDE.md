@@ -23,10 +23,13 @@ details in a PDF before it is given to an AI. Started 13 November 2026.
 ## Mac version (from 13 December 2026, v0.1.8)
 - Public GitHub repo yengr46/REDACTER (public so Actions minutes are free). S: stays the working copy.
 - `.github/workflows/build.yml` runs only by hand (Actions > Build Mac version > Run workflow):
-  builds Apple Silicon, runs the CLI on both test PDFs (the scanned one proves OCR works), then
-  `macos/make_app.sh` makes REDACTER-<version>.dmg (unsigned, ad hoc codesign).
+  builds Apple Silicon (macos-latest) and Intel (macos-15-intel, GitHub retires it late 2027),
+  each running the CLI on both test PDFs (the scanned one proves OCR works); then a package job
+  joins them with lipo and `macos/make_app.sh` makes one universal REDACTER-<version>.dmg
+  (unsigned, ad hoc codesign).
 - OCR on the Mac: `src/ocr.rs` mod mac, Apple Vision (VNRecognizeTextRequest), per-word boxes via
   boundingBoxForRange (sent with msg_send!, no binding for it), image passed as an in-memory BMP.
+  Language correction is OFF (it changed a surname in the first test).
 - Linux keeps the tesseract fallback for testing.
 
 ## Conventions (from S:\_ClaudeProjects\CLAUDE.md)
