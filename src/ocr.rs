@@ -1,5 +1,6 @@
 //! Text recognition (OCR) for scanned pages.
 //! On Windows this uses the OCR built into Windows 10/11 (Windows.Media.Ocr): nothing to install.
+//! On the Mac it uses the text recognition built into macOS (Vision): nothing to install.
 //! Elsewhere it uses the `tesseract` command if present (used for testing on Linux).
 
 /// One recognised word, box in pixels of the image passed in.
@@ -13,7 +14,9 @@ pub struct Word {
 
 #[cfg(windows)]
 pub use win::recognise;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use mac::recognise;
+#[cfg(not(any(windows, target_os = "macos")))]
 pub use tess::recognise;
 
 #[cfg(windows)]
@@ -73,7 +76,7 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod tess {
     use super::Word;
     use std::collections::BTreeMap;
@@ -108,5 +111,149 @@ mod tess {
             lines.entry(key).or_default().push(Word { text: f[11].to_string(), x: n(6), y: n(7), w: n(8), h: n(9) });
         }
         Ok(lines.into_values().collect())
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::Word;
+    use objc2::rc::{autoreleasepool, Retained};
+    use objc2::{msg_send, AnyThread};
+    use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSRange};
+    use objc2_vision::{
+        VNImageRequestHandler, VNRecognizeTextRequest, VNRecognizedText, VNRectangleObservation, VNRequest,
+        VNRequestTextRecognitionLevel,
+    };
+
+    /// Recognises text in an RGB image with the text recognition built into macOS (Vision).
+    /// Returns lines of words, boxes in pixels, origin top-left (as on Windows).
+    pub fn recognise(rgb: &[u8], width: usize, height: usize) -> Result<Vec<Vec<Word>>, String> {
+        autoreleasepool(|_| run(rgb, width, height))
+    }
+
+    fn run(rgb: &[u8], width: usize, height: usize) -> Result<Vec<Vec<Word>>, String> {
+        let bmp = to_bmp(rgb, width, height);
+        let data = NSData::with_bytes(&bmp);
+        let options = NSDictionary::new();
+        let handler = VNImageRequestHandler::initWithData_options(VNImageRequestHandler::alloc(), &data, &options);
+
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+        request.setUsesLanguageCorrection(true);
+        let as_request: &VNRequest = &request;
+        let requests = NSArray::from_slice(&[as_request]);
+        handler
+            .performRequests_error(&requests)
+            .map_err(|e| format!("macOS text recognition failed: {}", e.localizedDescription()))?;
+
+        let (w, h) = (width as f32, height as f32);
+        let mut out = Vec::new();
+        let Some(results) = request.results() else { return Ok(out) };
+        for obs in results.iter() {
+            let candidates = obs.topCandidates(1);
+            let Some(cand) = candidates.firstObject() else { continue };
+            let text = cand.string().to_string();
+            // Vision boxes are 0..1 with the origin at the bottom-left; flip to top-left pixels.
+            let to_px = |x: f64, y: f64, bw: f64, bh: f64| -> (f32, f32, f32, f32) {
+                (x as f32 * w, (1.0 - y as f32 - bh as f32) * h, bw as f32 * w, bh as f32 * h)
+            };
+            let line = unsafe { obs.boundingBox() };
+            let (lx, ly, lw, lh) = to_px(line.origin.x, line.origin.y, line.size.width, line.size.height);
+            let words = split_words(&text);
+            let total_chars = text.chars().count().max(1) as f32;
+            let mut row = Vec::new();
+            for (word, start16, len16, char_start, char_len) in words {
+                let (x, y, ww, wh) = match word_box(&cand, start16, len16) {
+                    Some(r) => to_px(r.origin.x, r.origin.y, r.size.width, r.size.height),
+                    // No box for this word: share out the line's box by character count.
+                    None => (lx + lw * char_start as f32 / total_chars, ly, lw * char_len as f32 / total_chars, lh),
+                };
+                row.push(Word { text: word, x, y, w: ww, h: wh });
+            }
+            if !row.is_empty() {
+                out.push(row);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The box of the characters [start, start+len) (UTF-16 units) of a recognised line.
+    fn word_box(cand: &VNRecognizedText, start: usize, len: usize) -> Option<objc2_core_foundation::CGRect> {
+        let range = NSRange::new(start, len);
+        let r: Result<Retained<VNRectangleObservation>, Retained<NSError>> =
+            unsafe { msg_send![cand, boundingBoxForRange: range, error: _] };
+        let r = r.ok()?;
+        Some(unsafe { r.boundingBox() })
+    }
+
+    /// Splits a line at whitespace: (word, UTF-16 start, UTF-16 length, char start, char length).
+    fn split_words(text: &str) -> Vec<(String, usize, usize, usize, usize)> {
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        let (mut start16, mut pos16, mut start_c) = (0, 0, 0);
+        for (ci, ch) in text.chars().enumerate() {
+            if ch.is_whitespace() {
+                if !cur.is_empty() {
+                    let n = cur.chars().count();
+                    out.push((std::mem::take(&mut cur), start16, pos16 - start16, start_c, n));
+                }
+            } else {
+                if cur.is_empty() {
+                    start16 = pos16;
+                    start_c = ci;
+                }
+                cur.push(ch);
+            }
+            pos16 += ch.len_utf16();
+        }
+        if !cur.is_empty() {
+            let n = cur.chars().count();
+            out.push((cur, start16, pos16 - start16, start_c, n));
+        }
+        out
+    }
+
+    /// A 24-bit BMP file of the RGB image, which Vision can read.
+    fn to_bmp(rgb: &[u8], width: usize, height: usize) -> Vec<u8> {
+        let row = (width * 3 + 3) & !3;
+        let size = 54 + row * height;
+        let mut b = Vec::with_capacity(size);
+        b.extend_from_slice(b"BM");
+        b.extend_from_slice(&(size as u32).to_le_bytes());
+        b.extend_from_slice(&[0; 4]);
+        b.extend_from_slice(&54u32.to_le_bytes());
+        b.extend_from_slice(&40u32.to_le_bytes());
+        b.extend_from_slice(&(width as i32).to_le_bytes());
+        b.extend_from_slice(&(height as i32).to_le_bytes()); // positive: rows stored bottom-up
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&24u16.to_le_bytes());
+        b.extend_from_slice(&[0; 4]); // no compression
+        b.extend_from_slice(&((row * height) as u32).to_le_bytes());
+        b.extend_from_slice(&2835i32.to_le_bytes()); // 72 dpi
+        b.extend_from_slice(&2835i32.to_le_bytes());
+        b.extend_from_slice(&[0; 8]);
+        for y in (0..height).rev() {
+            let line = &rgb[y * width * 3..(y + 1) * width * 3];
+            for px in line.chunks_exact(3) {
+                b.extend_from_slice(&[px[2], px[1], px[0]]);
+            }
+            b.resize(b.len() + (row - width * 3), 0);
+        }
+        b
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn words_and_utf16_offsets() {
+            let w = super::split_words("Ms  Zoë Smith");
+            let got: Vec<_> = w.iter().map(|(s, a, n, _, _)| (s.as_str(), *a, *n)).collect();
+            assert_eq!(got, vec![("Ms", 0, 2), ("Zoë", 4, 3), ("Smith", 8, 5)]);
+        }
+        #[test]
+        fn bmp_size() {
+            let b = super::to_bmp(&[0u8; 5 * 2 * 3], 5, 2);
+            assert_eq!(b.len(), 54 + 16 * 2);
+        }
     }
 }

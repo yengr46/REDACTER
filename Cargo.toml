@@ -1,6 +1,6 @@
 [package]
 name = "redacter"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 
 [dependencies]
@@ -11,6 +11,13 @@ rfd = "0.17"
 # Windows built-in text recognition (OCR) for scanned pages.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Media_Ocr", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Globalization"] }
+
+# macOS built-in text recognition (Vision) for scanned pages.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSData", "NSDictionary", "NSError", "NSRange", "NSString", "NSObject"] }
+objc2-vision = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "VNRequest", "VNRequestHandler", "VNRecognizeTextRequest", "VNObservation", "VNTypes"] }
 
 # Final builds: smaller exe, but the last build step is slow.
 [profile.release]

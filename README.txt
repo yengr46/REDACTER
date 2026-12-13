@@ -25,3 +25,12 @@ SCANNED PDFs:
   Pages that are pictures (scans, faxes) are read with Windows' built-in text recognition when
   the PDF is opened, then work like any other page. Recognition can misread faint text, so look
   over scanned pages before sharing, and use Draw box for anything it missed.
+
+MAC VERSION:
+  Built on GitHub, not on this PC. Go to github.com/yengr46/REDACTER > Actions >
+  "Build Mac version" > Run workflow. When it finishes (green tick), open the run and download
+  REDACTER-mac under Artifacts: it is a .zip holding REDACTER-<version>.dmg.
+  On the Mac: open the .dmg, drag REDACTER to Applications. The first time, right-click
+  REDACTER > Open (it isn't signed by Apple). Apple Silicon Macs (2020 onwards) only.
+  Scanned pages are read with the Mac's built-in text recognition. Shortcuts use Cmd (Cmd+O, Cmd+S).
+

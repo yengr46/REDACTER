@@ -148,3 +148,27 @@
   are ~90% used until January (macOS counts 10x), the code goes in a PUBLIC GitHub repository, where
   standard runners are free. Blinky: no security issue with the code being public (test PDF is fictional).
 
+## 13 December 2026, v0.1.8: Mac version
+- Public repo yengr46/REDACTER created (by Claude in Blinky's browser) and the v0.1.7 source imported
+  unchanged as the first commit; S:\_ClaudeProjects\REDACTER stays the working copy.
+- Mac OCR: Apple Vision text recognition (VNRecognizeTextRequest, accurate level, language
+  correction on) in src/ocr.rs, used when target_os = "macos". Lines come from Vision's text
+  observations; each word's box comes from boundingBoxForRange (objc2-vision 0.3 has no binding
+  for it, so it is sent with msg_send!). If a word has no box, the line's box is shared out by
+  character count. Boxes are flipped from Vision's bottom-left 0..1 space to top-left pixels, as
+  the Windows OCR returns them. The page image is handed to Vision as an in-memory 24-bit BMP.
+  Type-checked against the Vision bindings in the cloud (no Mac available there); the helper
+  functions (word splitting with UTF-16 offsets, BMP writer) unit-tested. First real run is the
+  GitHub build's test step.
+- tesseract fallback now only for systems that are neither Windows nor macOS (Linux testing).
+- New test file testdata/sample_pathology_SCANNED_FICTIONAL.pdf: the fictional report rendered to
+  200 dpi greyscale images, no text, so OCR is needed to find the terms.
+- GitHub Actions workflow "Build Mac version": manual only (workflow_dispatch), macos-latest,
+  Apple Silicon only (Intel Macs left out: mupdf's C build would need cross-compiling, and nearly
+  all Macs since 2020 are Apple Silicon). It runs the CLI on both test PDFs and fails if the
+  after-save check fails or OCR masks nothing on the scanned one, then makes REDACTER-<version>.dmg
+  (macos/make_app.sh, version read from Cargo.toml, unsigned, ad hoc codesign). Windows is not
+  built on GitHub; build.ps1 on Blinky's PC as before.
+- New app icon macos/icon_1024.png (page with grey redaction bars), used for the Mac app only.
+- Version 0.1.8. Windows behaviour unchanged.
+

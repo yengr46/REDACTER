@@ -1,0 +1,46 @@
+# Builds REDACTER for the Mac (Apple Silicon) as REDACTER-<version>.dmg.
+# Runs only when started by hand: Actions tab > Build Mac version > Run workflow.
+# The .dmg is under the finished run's "Artifacts".
+# The Windows version is built on Blinky's PC with build.ps1, not here.
+name: Build Mac version
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --target aarch64-apple-darwin
+      - name: Check redaction and text recognition (OCR) on the test PDFs
+        run: |
+          set -euo pipefail
+          EXE=target/aarch64-apple-darwin/release/redacter
+          echo "== Normal PDF =="
+          $EXE --cli testdata/sample_pathology_FICTIONAL.pdf out_text.pdf --terms testdata/sample_terms.txt | tee text.log
+          echo "== Scanned PDF (needs macOS text recognition) =="
+          $EXE --cli testdata/sample_pathology_SCANNED_FICTIONAL.pdf out_scan.pdf --terms testdata/sample_terms.txt | tee scan.log
+          grep -q "Check passed" text.log
+          grep -q "Check passed" scan.log
+          if grep -q "Masked 0 box" scan.log; then echo "OCR found nothing on the scanned PDF"; exit 1; fi
+          if grep -q "could not be re-read" scan.log; then echo "OCR could not re-read the saved scanned PDF"; exit 1; fi
+      - name: Make REDACTER.app in a .dmg
+        run: macos/make_app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REDACTER-mac
+          path: REDACTER-*.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-output
+          path: |
+            out_text.pdf
+            out_scan.pdf
+            text.log
+            scan.log
+          if-no-files-found: ignore
